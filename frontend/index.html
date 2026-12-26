@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>X-Forge Forensics — Video authenticity analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  color-scheme:light dark;
+  --bg:#edf0f3;--panel:#fff;--sunk:#f5f7f9;--ink:#121821;--muted:#566274;--faint:#8a94a3;
+  --line:#d5dae1;--line-strong:#b8c0ca;
+  --accent:#0b5e6b;--accent-hover:#094c57;--on-accent:#fff;--accent-tint:#e3f0f2;
+  --green:#17794a;--green-bg:#e7f4ec;--red:#b42318;--red-bg:#fcebe9;--yellow:#a15c07;--yellow-bg:#fbf1de;
+  --sans:'Schibsted Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1319;--panel:#151c24;--sunk:#10161d;--ink:#e8ecf1;--muted:#9aa6b5;--faint:#6b7787;
+  --line:#263140;--line-strong:#37455a;
+  --accent:#4fb3c1;--accent-hover:#6cc4d0;--on-accent:#06242a;--accent-tint:#13303a;
+  --green:#4cc38a;--green-bg:#12301f;--red:#f0756a;--red-bg:#3a1a18;--yellow:#e5a64a;--yellow-bg:#352711;
+}}
+html{scroll-behavior:smooth}
+body{font-family:var(--sans);background:var(--bg);color:var(--ink);min-height:100vh;line-height:1.55;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+
+/* Header */
+header{background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.bar{height:60px;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
+.brand svg{width:26px;height:26px;color:var(--accent)}
+.brand b{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.ver{font:500 11px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex-shrink:0}
+.dot.red{background:var(--red)}
+.dot.pulse{animation:pulse 2.4s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 45%,transparent)}60%{box-shadow:0 0 0 5px transparent}}
+
+/* Intro */
+.intro{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px;align-items:start;padding:64px 0 40px}
+.intro h1{font-size:clamp(32px,4.4vw,48px);line-height:1.08;letter-spacing:-.025em;font-weight:700;margin-bottom:18px}
+.intro p.lead{font-size:17px;color:var(--muted);max-width:44ch;line-height:1.6}
+.checks{margin-top:32px;border-top:1px solid var(--line)}
+.checks div{display:grid;grid-template-columns:132px 1fr;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.checks dt{font-weight:600}
+.checks dd{color:var(--muted)}
+
+/* Upload panel */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.upload{padding:24px}
+.dropzone{position:relative;border:1.5px dashed var(--line-strong);border-radius:6px;padding:44px 24px;text-align:center;background:var(--sunk);transition:border-color .15s,background .15s}
+.dropzone:hover,.dropzone.drag,.dropzone:focus-within{border-color:var(--accent);background:var(--accent-tint)}
+.dropzone input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.dz-icon{width:40px;height:40px;margin:0 auto 14px;color:var(--accent)}
+.dz-title{font-size:16px;font-weight:600;margin-bottom:4px}
+.dz-sub{font-size:13px;color:var(--muted)}
+.dz-sub u{text-decoration-color:var(--accent);text-underline-offset:3px;color:var(--ink)}
+.file-preview{display:none;align-items:center;gap:12px;border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-top:14px}
+.file-preview.show{display:flex}
+.file-preview svg{width:20px;height:20px;color:var(--muted);flex-shrink:0}
+.file-info{flex:1;min-width:0}
+.file-name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-size{font:400 12px var(--mono);color:var(--muted)}
+.file-remove{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:4px 8px;border-radius:4px}
+.file-remove:hover{color:var(--red);background:var(--red-bg)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:600 14px var(--sans);border-radius:6px;cursor:pointer;border:1px solid transparent;transition:background .15s,border-color .15s;white-space:nowrap}
+.btn-primary{width:100%;height:46px;margin-top:14px;background:var(--accent);color:var(--on-accent)}
+.btn-primary:hover:not(:disabled){background:var(--accent-hover)}
+.btn-primary:disabled{background:var(--line);color:var(--faint);cursor:not-allowed}
+.btn-secondary{padding:9px 16px;background:var(--panel);color:var(--ink);border-color:var(--line-strong)}
+.btn-secondary:hover{background:var(--sunk);border-color:var(--muted)}
+.btn svg{width:16px;height:16px}
+.spinner{width:16px;height:16px;border:2px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:currentColor;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Progress */
+.progress-wrap{display:none;margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.progress-wrap.show{display:block}
+.progress-label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px}
+.progress-bar-track{height:4px;background:var(--line);border-radius:99px;overflow:hidden}
+.progress-bar-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .3s ease}
+.progress-steps{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:14px}
+.step-pill{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--faint)}
+.step-pill::before{content:"";width:9px;height:9px;border-radius:50%;border:1.5px solid currentColor}
+.step-pill.active{color:var(--accent);font-weight:600}
+.step-pill.active::before{background:currentColor;box-shadow:0 0 0 3px var(--accent-tint)}
+.step-pill.done{color:var(--green)}
+.step-pill.done::before{background:currentColor}
+
+/* Results */
+#results-section{display:none;padding-bottom:64px}
+#results-section.show{display:block}
+.verdict-banner{border-radius:8px;border:1px solid var(--line);border-left-width:6px;padding:28px 32px;margin-bottom:20px;display:grid;grid-template-columns:auto 1fr auto;gap:8px 20px;align-items:center}
+.verdict-banner.real{background:var(--green-bg);border-color:color-mix(in srgb,var(--green) 35%,var(--line));border-left-color:var(--green)}
+.verdict-banner.fake{background:var(--red-bg);border-color:color-mix(in srgb,var(--red) 35%,var(--line));border-left-color:var(--red)}
+.verdict-banner.uncertain{background:var(--yellow-bg);border-color:color-mix(in srgb,var(--yellow) 35%,var(--line));border-left-color:var(--yellow)}
+.verdict-icon{width:44px;height:44px;display:grid;place-items:center}
+.verdict-icon svg{width:100%;height:100%}
+.verdict-banner.real .verdict-icon,.verdict-banner.real h2,.verdict-banner.real .confidence-val{color:var(--green)}
+.verdict-banner.fake .verdict-icon,.verdict-banner.fake h2,.verdict-banner.fake .confidence-val{color:var(--red)}
+.verdict-banner.uncertain .verdict-icon,.verdict-banner.uncertain h2,.verdict-banner.uncertain .confidence-val{color:var(--yellow)}
+.verdict-text h2{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.verdict-text p{font-size:14px;color:var(--ink);opacity:.8;margin-top:3px}
+.confidence-meter{text-align:right}
+.confidence-val{font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.confidence-label{font-size:12px;color:var(--muted);margin-top:4px}
+.gauge{grid-column:1/-1;margin-top:18px}
+.gauge-track{position:relative;height:10px;border-radius:99px;background:linear-gradient(90deg,var(--green) 0 35%,var(--yellow) 35% 60%,var(--red) 60% 100%);opacity:.9}
+.gauge-marker{position:absolute;top:-6px;width:4px;height:22px;margin-left:-2px;background:var(--ink);border-radius:2px;box-shadow:0 0 0 2px var(--panel);left:0;transition:left .8s cubic-bezier(.2,.8,.2,1)}
+.gauge-scale{position:relative;height:18px;margin-top:10px;font-size:11px;color:var(--muted)}
+.gauge-scale span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.gauge-scale span:first-child{transform:none}.gauge-scale span:last-child{transform:translateX(-100%)}
+
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px}
+.full{grid-column:1/-1}
+.card{padding:22px 24px}
+.card-header{display:flex;align-items:flex-start;gap:12px;padding-bottom:14px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.card-icon{width:20px;height:20px;color:var(--accent);margin-top:2px;flex-shrink:0}
+.card-icon svg{width:100%;height:100%}
+.card-title{font-size:15px;font-weight:600}
+.card-sub{font-size:12px;color:var(--muted);margin-top:1px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+.prob-bar{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.prob-bar:last-of-type{border-bottom:0}
+.prob-bar-label{font-size:13px;color:var(--muted);min-width:96px}
+.prob-bar-track{flex:1;height:6px;background:var(--line);border-radius:99px;overflow:hidden}
+.prob-bar-fill{height:100%;width:0;border-radius:99px;transition:width .7s ease}
+.prob-bar-fill.safe{background:var(--green)}.prob-bar-fill.warn{background:var(--yellow)}.prob-bar-fill.danger{background:var(--red)}
+.prob-bar-num{font:500 12px var(--mono);min-width:44px;text-align:right}
+.meta{margin-top:10px;padding-top:6px;border-top:1px solid var(--line)}
+.score-row,.av-metric,.custody-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
+.score-row:last-child,.av-metric:last-child,.custody-row:last-child{border-bottom:0}
+.score-label,.av-metric-label,.custody-key{font-size:13px;color:var(--muted)}
+.score-val,.av-metric-val{font:500 13px var(--mono)}
+.custody-key{min-width:150px;flex-shrink:0}
+.custody-val{font:400 12px var(--mono);word-break:break-all;text-align:right}
+@media (min-width:700px){.custody-rows-wrap{columns:2;column-gap:48px}.custody-row{break-inside:avoid}}
+
+.method-badge{font:500 11px var(--mono);padding:1px 7px;border-radius:4px;border:1px solid var(--line)}
+.method-badge.bilstm{color:var(--accent);background:var(--accent-tint);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.method-badge.moving-avg{color:var(--muted);background:var(--sunk)}
+
+.transcript-box{background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-top:12px}
+.transcript-label{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:3px}
+.transcript-text{font-size:13px;line-height:1.6}
+
+.segment-item{display:flex;align-items:center;gap:14px;padding:11px 14px;margin-top:8px;border:1px solid color-mix(in srgb,var(--red) 30%,var(--line));border-left:3px solid var(--red);border-radius:6px;background:var(--red-bg)}
+#segs-container{padding-top:6px}
+.segment-time{font:500 13px var(--mono);color:var(--red);flex-shrink:0}
+.segment-title{font-size:13px;font-weight:500}
+.segment-meta{font:400 12px var(--mono);color:var(--muted)}
+.no-segments{display:flex;align-items:center;gap:10px;padding:16px 0 4px;font-size:14px;color:var(--muted)}
+.no-segments svg{width:20px;height:20px;color:var(--green)}
+
+.heatmap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;padding-top:14px}
+.heatmap-item{border-radius:6px;overflow:hidden;aspect-ratio:1;background:var(--sunk);border:1px solid var(--line)}
+.heatmap-item img{width:100%;height:100%;object-fit:cover;display:block}
+
+.tier-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;background:var(--sunk);border:1px solid var(--line);border-radius:6px;font-size:12px;color:var(--ink)}
+.tier-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.tier-dot.green{background:#22c55e}
+.tier-dot.yellow{background:#eab308}
+.tier-dot.red{background:#ef4444}
+.tier-dot.blue{background:#3b82f6}
+.report-section{margin-bottom:18px}
+.report-section h3{font-size:13px;font-weight:700;color:var(--ink);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.report-section p{font-size:13px;color:var(--muted);line-height:1.6;margin:0 0 6px 0}
+.source-card-ui{padding:10px 14px;margin-top:8px;background:var(--sunk);border-left:3px solid #22c55e;border-radius:4px;font-size:12px}
+.source-card-ui .src-title{font-weight:600;color:var(--ink);margin-bottom:2px}
+.source-card-ui .src-meta{font-size:11px;color:var(--muted);margin-bottom:4px}
+.source-card-ui .src-content{font-size:12px;color:var(--muted);line-height:1.5}
+
+.result-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,90px);background:var(--ink);color:var(--bg);font-size:13px;font-weight:500;padding:10px 18px;border-radius:6px;transition:transform .25s ease;z-index:999;pointer-events:none}
+.toast.show{transform:translate(-50%,0)}
+.fade-up{animation:rise .45s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+footer{border-top:1px solid var(--line);padding:20px 0 32px;font-size:12px;color:var(--faint)}
+
+@media (max-width:900px){.intro{grid-template-columns:1fr;gap:32px;padding-top:40px}}
+@media (max-width:700px){.grid{grid-template-columns:1fr}.verdict-banner{grid-template-columns:auto 1fr;padding:22px 20px}.confidence-meter{grid-column:1/-1;text-align:left}.wrap{padding:0 18px}.checks div{grid-template-columns:1fr;gap:2px}.result-actions{justify-content:stretch}.result-actions .btn{flex:1}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <a href="/" class="brand">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="14" cy="14" r="9"/><path d="m21 21 7 7" stroke-linecap="round"/><path d="m10 14 3 3 5-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b>X-Forge Forensics</b>
+    </a>
+    <div class="status"><span class="dot pulse" id="status-dot"></span><span id="status-text">Connecting…</span></div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="intro">
+    <div>
+      <h1>Find out whether a video has been manipulated.</h1>
+      <p class="lead">X-Forge Forensics examines the face, the mouth and the sync between lips and audio, then shows where the evidence is and how strong it is.</p>
+      <dl class="checks">
+        <div><dt>Full face</dt><dd>Frame-by-frame check for blending and generation artifacts.</dd></div>
+        <div><dt>Mouth region</dt><dd>A dedicated model for lip-sync forgeries.</dd></div>
+        <div><dt>Audio-visual sync</dt><dd>Compares what the lips say with what the audio says.</dd></div>
+      </dl>
+    </div>
+
+    <div class="panel upload">
+      <div class="dropzone" id="dropzone">
+        <input type="file" id="file-input" accept=".mp4,.avi,.mov,.mkv,.webm,.wmv" aria-label="Choose a video file">
+        <svg class="dz-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="9" width="30" height="22" rx="3"/><path d="m17 16 7 4-7 4z"/></svg>
+        <div class="dz-title">Drop a video here</div>
+        <div class="dz-sub">or <u>browse your files</u> · MP4, AVI, MOV, MKV, WebM</div>
+      </div>
+
+      <div class="file-preview" id="file-preview">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 2h7l4 4v12H5z"/><path d="M12 2v4h4"/></svg>
+        <div class="file-info">
+          <div class="file-name" id="fname">video.mp4</div>
+          <div class="file-size" id="fsize">0 MB</div>
+        </div>
+        <button type="button" class="file-remove" id="file-remove" title="Remove file" aria-label="Remove file">×</button>
+      </div>
+
+      <button class="btn btn-primary" id="analyze-btn" disabled><span id="btn-text">Select a video to begin</span></button>
+
+      <div class="progress-wrap" id="progress-wrap" aria-live="polite">
+        <div class="progress-label"><span id="progress-stage">Uploading…</span><span id="progress-pct">0%</span></div>
+        <div class="progress-bar-track"><div class="progress-bar-fill" id="progress-bar" style="width:0%"></div></div>
+        <div class="progress-steps" id="progress-steps">
+          <div class="step-pill" data-step="upload">Upload</div>
+          <div class="step-pill" data-step="face">Face</div>
+          <div class="step-pill" data-step="mouth">Mouth</div>
+          <div class="step-pill" data-step="av">Audio-visual</div>
+          <div class="step-pill" data-step="done">Complete</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="results-section" aria-label="Analysis results">
+
+    <div class="verdict-banner fade-up" id="verdict-banner">
+      <div class="verdict-icon" id="verdict-icon"></div>
+      <div class="verdict-text">
+        <h2 id="verdict-label">—</h2>
+        <p id="verdict-desc">—</p>
+      </div>
+      <div class="confidence-meter">
+        <div class="confidence-val" id="confidence-val">—</div>
+        <div class="confidence-label">Fake probability</div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-track"><span class="gauge-marker" id="gauge-marker"></span></div>
+        <div class="gauge-scale" aria-hidden="true"><span style="left:0">0%</span><span style="left:35%">35%</span><span style="left:60%">60%</span><span style="left:100%">100%</span></div>
+      </div>
+    </div>
+
+    <!-- 3-Tier Architectural Separation Status -->
+    <div class="panel card full fade-up" style="margin-bottom: 20px; padding: 14px 18px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);">System Pipeline Architecture</div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <div class="tier-badge" id="tier-ml"><span class="tier-dot green"></span> Forensic Analysis: <b style="margin-left:3px">Complete</b></div>
+          <div class="tier-badge" id="tier-rag"><span class="tier-dot yellow" id="tier-rag-dot"></span> RAG Knowledge: <b id="tier-rag-text" style="margin-left:3px">Pending</b></div>
+          <div class="tier-badge" id="tier-llm"><span class="tier-dot yellow" id="tier-llm-dot"></span> AI Report (Llama): <b id="tier-llm-text" style="margin-left:3px">Pending</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+
+      <div class="panel card fade-up">
+        <div class="card-header">
+          <div class="card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="8" r="4"/><path d="M3 18c1-4 4-5 7-5s6 1 7 5"/></svg></div>
+          <div><div class="card-title">Full-face stream</div><div class="card-sub">EfficientNet-B0 <span id="ff-method-badge"></span></div></div>
+        </div>
+        <div class="prob-bar"><span class="prob-bar-label">Mean P(fake)</span><div class="prob-bar-track"><div class="prob-bar-fill" id="ff-mean-bar"></div></div><span class="prob-bar-num" id="ff-mean-val">—</span></div>
+        <div class="prob-bar"><span class="prob-bar-label">Median</span><div class="prob-bar-track"><div class="prob-bar-fill" id="ff-median-bar"></div></div><span class="prob-bar-num" id="ff-median-val">—</span></div>
+        <div class="prob-bar"><span class="prob-bar-label">Top 30%</span><div class="prob-bar-track"><div class="prob-bar-fill" id="ff-top30-bar"></div></div><span class="prob-bar-num" id="ff-top30-val">—</span></div>
+        <div class="prob-bar"><span class="prob-bar-label">Peak</span><div class="prob-bar-track"><div class="prob-bar-fill" id="ff-max-bar"></div></div><span class="prob-bar-num" id="ff-max-val">—</span></div>
+        <div class="meta">
+          <div class="score-row"><span class="score-label">Frames sampled</span><span class="score-val" id="ff-samples">—</span></div>
+          <div class="score-row"><span class="score-label">Faces detected</span><span class="score-val" id="ff-faces">—</span></div>
+        </div>
+      </div>
+
+      <div class="panel card fade-up">
+        <div class="card-header">
+          <div class="card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 10c3-4 13-4 16 0-3 4-13 4-16 0z"/><path d="M4 10h12"/></svg></div>
+          <div><div class="card-title">Mouth specialist stream</div><div class="card-sub">Wav2Lip specialist <span id="mo-method-badge"></span></div></div>
+        </div>
+        <div class="prob-bar"><span class="prob-bar-label">Mean P(fake)</span><div class="prob-bar-track"><div class="prob-bar-fill" id="mo-mean-bar"></div></div><span class="prob-bar-num" id="mo-mean-val">—</span></div>
+        <div class="prob-bar"><span class="prob-bar-label">Median</span><div class="prob-bar-track"><div class="prob-bar-fill" id="mo-median-bar"></div></div><span class="prob-bar-num" id="mo-median-val">—</span></div>
+        <div class="prob-bar"><span class="prob-bar-label">Top 30%</span><div class="prob-bar-track"><div class="prob-bar-fill" id="mo-top30-bar"></div></div><span class="prob-bar-num" id="mo-top30-val">—</span></div>
+        <div class="prob-bar"><span class="prob-bar-label">Peak</span><div class="prob-bar-track"><div class="prob-bar-fill" id="mo-max-bar"></div></div><span class="prob-bar-num" id="mo-max-val">—</span></div>
+        <div class="meta">
+          <div class="score-row"><span class="score-label">Frames sampled</span><span class="score-val" id="mo-samples">—</span></div>
+          <div class="score-row"><span class="score-label">Faces detected</span><span class="score-val" id="mo-faces">—</span></div>
+        </div>
+      </div>
+
+      <div class="panel card fade-up">
+        <div class="card-header">
+          <div class="card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 10h2l2-5 3 10 3-8 2 3h4"/></svg></div>
+          <div><div class="card-title">Audio-visual sync</div><div class="card-sub">Whisper · Auto-AVSR Conformer</div></div>
+        </div>
+        <div id="av-unavail" style="display:none;color:var(--muted);font-size:13px;padding:12px 0 0">Audio-visual analysis isn’t available for this video.</div>
+        <div id="av-scores">
+          <div class="av-metric"><span class="av-metric-label">Normalized edit distance (NED)</span><span class="av-metric-val" id="av-ned">—</span></div>
+          <div class="av-metric"><span class="av-metric-label">Word error rate (WER)</span><span class="av-metric-val" id="av-wer">—</span></div>
+          <div class="av-metric"><span class="av-metric-label">Character error rate (CER)</span><span class="av-metric-val" id="av-cer">—</span></div>
+        </div>
+        <div class="transcript-box" id="av-transcript-box" style="display:none">
+          <div class="transcript-label">Lip reading</div>
+          <div class="transcript-text" id="av-lip">—</div>
+          <div class="transcript-label" style="margin-top:10px">Audio transcript</div>
+          <div class="transcript-text" id="av-audio">—</div>
+        </div>
+      </div>
+
+      <div class="panel card fade-up">
+        <div class="card-header">
+          <div class="card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg></div>
+          <div><div class="card-title">Suspicious segments</div><div class="card-sub">BiLSTM temporal localizer</div></div>
+        </div>
+        <div id="segs-container"></div>
+      </div>
+
+      <div class="panel card full fade-up" id="heatmap-card" style="display:none">
+        <div class="card-header">
+          <div class="card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="15" height="15" rx="2"/><circle cx="8" cy="8" r="2.5"/><circle cx="13" cy="13" r="1.5"/></svg></div>
+          <div><div class="card-title">Grad-CAM attention heatmaps</div><div class="card-sub">Most suspicious frames: face and manipulation overlay</div></div>
+        </div>
+        <div class="heatmap-grid" id="heatmap-grid"></div>
+      </div>
+
+      <!-- Interactive Grounded Report Viewer -->
+      <div class="panel card full fade-up" id="report-viewer-card">
+        <div class="card-header" style="justify-content: space-between; align-items: center;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h12v12H4z"/><path d="M7 8h6M7 12h4"/></svg></div>
+            <div>
+              <div class="card-title">Digital Forensic Analysis Report</div>
+              <div class="card-sub" id="report-viewer-sub">Synthesized by Llama &bull; Grounded in retrieved SWGDE / BSA standards</div>
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-secondary" id="btn-copy-report" style="font-size: 11px; padding: 4px 10px; min-height: 30px; height: 30px;">Copy Report</button>
+          </div>
+        </div>
+        <div id="report-content-body" style="padding: 12px 0;">
+          <div class="report-loading" style="color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px;">
+            <span class="spinner"></span> Generating AI-assisted forensic report from analysis and knowledge base…
+          </div>
+        </div>
+        <div id="report-sources-section" style="border-top: 1px solid var(--line); padding-top: 14px; margin-top: 10px; display: none;">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); margin-bottom: 8px;">Grounded Knowledge Sources Retrieved</div>
+          <div id="report-sources-list"></div>
+        </div>
+      </div>
+
+      <div class="panel card full fade-up">
+        <div class="card-header">
+          <div class="card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="4" y="9" width="12" height="8" rx="1.5"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/></svg></div>
+          <div><div class="card-title">Chain of custody</div><div class="card-sub">Tamper-evident record of this analysis</div></div>
+        </div>
+        <div class="custody-rows-wrap" id="custody-rows"></div>
+      </div>
+
+    </div>
+
+    <div class="result-actions">
+      <button class="btn btn-secondary" id="copy-json-btn">Copy raw JSON</button>
+      <button class="btn btn-secondary" id="dl-html-btn">Download HTML report</button>
+      <button class="btn btn-secondary" id="dl-pdf-btn">Download PDF report</button>
+      <button class="btn btn-primary" id="new-btn" style="width:auto;margin:0;padding:0 20px;height:auto;min-height:40px">Analyze another video</button>
+    </div>
+
+  </section>
+</main>
+
+<footer><div class="wrap">X-Forge Forensics produces probabilistic assessments. Treat results as evidence to review, not as proof.</div></footer>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

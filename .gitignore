@@ -1,0 +1,22 @@
+﻿# Virtual environment & Python cache
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local API runtime data & job database
+api/uploads/*
+!api/uploads/.gitkeep
+api/results/*
+!api/results/.gitkeep
+api/jobs.db
+
+# Exceeds GitHub's 100 MB file limit (955.48 MB) — document download link in README
+auto_avsr/pretrained_models/vsr_trlrs2lrs3vox2avsp_base.pth
+
+# Optional: uncomment if you don't want to push local test videos
+# samples/
+
+# Environment / secrets / OS files
+.env
+.DS_Store
+Thumbs.db

@@ -1,0 +1,103 @@
+{
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.25232998417665714,
+      "val_frame_auc": {
+        "ffpp": 0.9596074101575544,
+        "celebdf": 0.9774957698587763
+      },
+      "mean_val_frame_auc": 0.9685515900081654
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.08906182325970428,
+      "val_frame_auc": {
+        "ffpp": 0.9626692848612326,
+        "celebdf": 0.9876650724428513
+      },
+      "mean_val_frame_auc": 0.9751671786520419
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.0600411073389997,
+      "val_frame_auc": {
+        "ffpp": 0.9626882424453493,
+        "celebdf": 0.9897801430547057
+      },
+      "mean_val_frame_auc": 0.9762341927500275
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.05184684143382062,
+      "val_frame_auc": {
+        "ffpp": 0.9650466970194334,
+        "celebdf": 0.9912411708255425
+      },
+      "mean_val_frame_auc": 0.978143933922488
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.04700772418674414,
+      "val_frame_auc": {
+        "ffpp": 0.9645373577298866,
+        "celebdf": 0.9911815961122552
+      },
+      "mean_val_frame_auc": 0.9778594769210709
+    }
+  ],
+  "test": {
+    "ffpp": {
+      "split": "ffpp",
+      "frame_acc": 0.92274155286273,
+      "frame_auc": 0.9738301220390486,
+      "video_acc": 0.9871794871794872,
+      "video_auc": 0.9957264957264957,
+      "per_method_acc": {
+        "ffpp/Deepfakes": 0.9474021808851828,
+        "ffpp/Face2Face": 0.9314102564102564,
+        "ffpp/FaceShifter": 0.964720974983964,
+        "ffpp/FaceSwap": 0.9692110327132777,
+        "ffpp/NeuralTextures": 0.6948717948717948,
+        "ffpp/original": 0.943974358974359
+      },
+      "tuned_threshold": 0.740174412727356,
+      "frame_acc_tuned": 0.9153042251715073,
+      "video_acc_tuned": 0.9487179487179487
+    },
+    "celebdf": {
+      "split": "celebdf",
+      "frame_acc": 0.9046286329386437,
+      "frame_auc": 0.9801243715788255,
+      "video_acc": 0.943089430894309,
+      "video_auc": 0.9886814276272307,
+      "per_method_acc": {
+        "celebdf/Celeb-real": 0.8794622160407974,
+        "celebdf/Celeb-synthesis": 0.9632352941176471,
+        "celebdf/YouTube-real": 0.8978571428571429
+      },
+      "tuned_threshold": 0.6462370157241821,
+      "frame_acc_tuned": 0.9212055974165769,
+      "video_acc_tuned": 0.967479674796748
+    },
+    "favc": {
+      "split": "favc",
+      "frame_acc": 0.6965531048750375,
+      "frame_auc": 0.8731692093322657,
+      "video_acc": 0.5581222056631893,
+      "video_auc": 0.8823386968115413,
+      "per_method_acc": {
+        "favc/faceswap": 0.9232323232323232,
+        "favc/faceswap-wav2lip": 0.8191176470588235,
+        "favc/fsgan": 0.49653259361997226,
+        "favc/fsgan-wav2lip": 0.5352713178294574,
+        "favc/real": 0.9709933774834437,
+        "favc/rtvc": 0.972980203317282,
+        "favc/wav2lip": 0.19138824884792627
+      },
+      "tuned_threshold": 0.5,
+      "frame_acc_tuned": 0.6965531048750375,
+      "video_acc_tuned": 0.5581222056631893
+    }
+  }
+}
